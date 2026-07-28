@@ -2,13 +2,13 @@
 
 A full-stack project with a **TypeScript frontend** and **Python backend**, including automated CI workflows for testing and build verification.
 
-## 🚀 Tech Stack
+## Tech Stack
 
 - **Frontend:** TypeScript (Node.js / npm)
 - **Backend:** Python 3.11 (FastAPI + pytest)
 - **CI/CD:** GitHub Actions
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
 .
@@ -23,7 +23,7 @@ A full-stack project with a **TypeScript frontend** and **Python backend**, incl
 └── README.md
 ```
 
-## ⚙️ Prerequisites
+## Prerequisites
 
 Make sure you have installed:
 
@@ -32,7 +32,7 @@ Make sure you have installed:
 - **npm**
 - **Git**
 
-## 🧩 Backend Setup
+## Backend Setup
 
 ```bash
 cd backend
@@ -68,7 +68,7 @@ From repo root (example command used in CI style):
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-## 🎨 Frontend Setup
+## Frontend Setup
 
 ```bash
 cd frontend
@@ -95,7 +95,7 @@ npm run preview
 
 > If any script is missing, check `frontend/package.json` and use available scripts.
 
-## 🔐 Environment Variables
+## Environment Variables
 
 Depending on your backend assistant/provider integration, you may need:
 
@@ -109,7 +109,7 @@ ASSISTANT_API_KEY=your_api_key_here
 ASSISTANT_PROVIDER=openai
 ```
 
-## ✅ CI Workflows
+## CI Workflows
 
 This repository includes two GitHub Actions workflows:
 
@@ -139,7 +139,7 @@ When secrets are set, CI:
    - `POST /assistant/chat`
 3. Prints JSON response for quick verification
 
-## 📌 Common Commands
+## Common Commands
 
 From repository root:
 
