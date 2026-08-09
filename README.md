@@ -151,7 +151,7 @@ pytest -q backend/tests
 cd frontend && npm ci && npm run build
 ```
 
-## 🤝 Contributing
+## Contributing
 
 1. Create a feature branch
 2. Make your changes
