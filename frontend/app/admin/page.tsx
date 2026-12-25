@@ -60,13 +60,25 @@ export default function AdminDashboard() {
     return () => clearInterval(interval);
   }, [isAuthenticated]);
 
-  function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (username === "admin" && password === "431103") {
-      setIsAuthenticated(true);
-      setError("");
-    } else {
-      setError("Invalid credentials");
+    setError("");
+    try {
+      const res = await fetch("/api/admin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        setPassword("");
+        setIsAuthenticated(true);
+      } else if (res.status === 503) {
+        setError("Admin login is not set up on this server");
+      } else {
+        setError("Invalid credentials");
+      }
+    } catch {
+      setError("Could not reach the server. Try again.");
     }
   }
 
