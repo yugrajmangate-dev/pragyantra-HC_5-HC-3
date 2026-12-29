@@ -19,14 +19,25 @@ export default function AdminDashboard() {
   const [demoReplayFocus, setDemoReplayFocus] = useState<DemoReplayFocus | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
+  useEffect(() => {
+    fetch("/api/admin-login")
+      .then((res) => res.json())
+      .then((data) => data.signedIn && setIsAuthenticated(true))
+      .catch(() => {});
+  }, []);
+
   // Automatically refresh map and logs every 10 seconds to catch new submissions
   useEffect(() => {
     if (!isAuthenticated) return;
     
     async function fetchLatestAlert() {
       try {
-        const url = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
-        const res = await fetch(`${url}/history?page=1&page_size=1&sort=newest`);
+        const res = await fetch("/api/backend/history?page=1&page_size=1&sort=newest");
+        if (res.status === 401) {
+          setIsAuthenticated(false);
+          setError("Your login has expired. Sign in again.");
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           if (data.items && data.items.length > 0) {
@@ -60,14 +71,32 @@ export default function AdminDashboard() {
     return () => clearInterval(interval);
   }, [isAuthenticated]);
 
-  function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (username === "admin" && password === "431103") {
-      setIsAuthenticated(true);
-      setError("");
-    } else {
-      setError("Invalid credentials");
+    setError("");
+    try {
+      const res = await fetch("/api/admin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        setPassword("");
+        setIsAuthenticated(true);
+      } else if (res.status === 503) {
+        setError("Admin login is not set up on this server");
+      } else {
+        setError("Invalid credentials");
+      }
+    } catch {
+      setError("Could not reach the server. Try again.");
     }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/admin-login", { method: "DELETE" }).catch(() => {});
+    setLivePrediction(null);
+    setIsAuthenticated(false);
   }
 
   const mapPrediction: OutbreakResponse | null = demoReplayFocus
@@ -153,7 +182,7 @@ export default function AdminDashboard() {
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-2 animate-pulse"></span>Live Monitor
             </div>
             <button 
-              onClick={() => setIsAuthenticated(false)}
+              onClick={handleLogout}
               className="text-xs text-slate-400 hover:text-white"
             >
               Log out

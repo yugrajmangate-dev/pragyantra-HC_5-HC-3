@@ -36,7 +36,7 @@ type SortFilter = "newest" | "oldest";
 
 const STATUS_FILTER_OPTIONS: StatusFilter[] = ["All", "Safe", "Warning", "Critical Outbreak Risk"];
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+const API_BASE_URL = "/api/backend";
 
 function statusStyles(status: HistoryItem["status"]): string {
   if (status === "Critical Outbreak Risk") {

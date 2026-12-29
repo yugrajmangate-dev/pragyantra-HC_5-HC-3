@@ -18,6 +18,17 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 
+TEST_KEY = "made-up-key-for-tests"
+KEY_HEADERS = {"X-Backend-Key": TEST_KEY}
+PROTECTED = [
+    ("GET", "/history"),
+    ("GET", "/history/export.csv"),
+    ("GET", "/assistant/grounded-summary"),
+    ("GET", "/assistant/debug"),
+    ("POST", "/assistant/chat"),
+]
+
+
 @pytest.fixture()
 def app_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     database_path = tmp_path / "outbreak_radar_test.db"
@@ -26,6 +37,7 @@ def app_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("HISTORY_MAX_PAGE_SIZE", "25")
     monkeypatch.setenv("CSV_FILENAME_PREFIX", "judge-radar")
     monkeypatch.setenv("CSV_FILENAME_TIMEZONE", "UTC")
+    monkeypatch.setenv("BACKEND_API_KEY", TEST_KEY)
 
     import main
 
@@ -47,7 +59,7 @@ def test_predict_manual_inputs_persist_results(app_module, monkeypatch: pytest.M
 
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
     response = client.post(
         "/predict-outbreak",
         json={
@@ -99,7 +111,7 @@ def test_predict_weather_autofill_uses_cache(app_module, monkeypatch: pytest.Mon
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
     monkeypatch.setattr(app_module, "_fetch_current_weather_uncached", fake_fetch_weather)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
 
     first = client.post(
         "/predict-outbreak",
@@ -142,7 +154,7 @@ def test_manual_inputs_still_work_when_geocoding_temporarily_fails(app_module, m
 
     monkeypatch.setattr(app_module, "geocode_region", fail_geocode)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
     response = client.post(
         "/predict-outbreak",
         json={
@@ -177,7 +189,7 @@ def test_history_endpoint_returns_recent_predictions(app_module, monkeypatch: py
 
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
 
     first_prediction = client.post(
         "/predict-outbreak",
@@ -239,7 +251,7 @@ def test_history_endpoint_supports_status_and_date_filters(app_module, monkeypat
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
     monkeypatch.setattr(app_module, "predict_outbreak", fake_predict_outbreak)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
 
     first_prediction = client.post(
         "/predict-outbreak",
@@ -285,7 +297,7 @@ def test_history_endpoint_supports_oldest_sort_order(app_module, monkeypatch: py
 
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
 
     first_prediction = client.post(
         "/predict-outbreak",
@@ -327,7 +339,7 @@ def test_history_endpoint_enforces_env_max_page_size(app_module, monkeypatch: py
 
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
     client.post(
         "/predict-outbreak",
         json={
@@ -359,7 +371,7 @@ def test_history_csv_export_returns_filtered_rows(app_module, monkeypatch: pytes
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
     monkeypatch.setattr(app_module, "predict_outbreak", fake_predict_outbreak)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
 
     client.post(
         "/predict-outbreak",
@@ -418,7 +430,7 @@ def test_grounded_assistant_summary_uses_analytics_tables(app_module, monkeypatc
     monkeypatch.setattr(app_module, "_fetch_geocode_from_api", fake_fetch_geocode)
     monkeypatch.setattr(app_module, "predict_outbreak", fake_predict_outbreak)
 
-    client = TestClient(app_module.app)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
     client.post(
         "/predict-outbreak",
         json={
@@ -457,3 +469,30 @@ def test_grounded_assistant_summary_uses_analytics_tables(app_module, monkeypatc
     assert body["critical_alerts_week"] >= 1
     assert body["warning_alerts_week"] >= 1
     assert len(body["top_regions"]) >= 1
+
+
+@pytest.mark.parametrize("method,path", PROTECTED)
+def test_admin_data_needs_the_backend_key(app_module, method: str, path: str):
+    client = TestClient(app_module.app)
+    body = {"question": "Which region is worst?"} if method == "POST" else None
+    assert client.request(method, path, json=body).status_code == 401
+    assert client.request(method, path, json=body, headers={"X-Backend-Key": "wrong"}).status_code == 401
+
+
+@pytest.mark.parametrize("method,path", PROTECTED)
+def test_admin_data_is_closed_when_no_key_is_set(app_module, monkeypatch: pytest.MonkeyPatch, method: str, path: str):
+    monkeypatch.setattr(app_module, "BACKEND_API_KEY", "")
+    client = TestClient(app_module.app)
+    body = {"question": "Which region is worst?"} if method == "POST" else None
+    assert client.request(method, path, json=body, headers={"X-Backend-Key": ""}).status_code == 503
+
+
+def test_history_includes_reports_from_places_the_map_cannot_find(app_module, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(app_module, "_fetch_geocode_from_api", lambda region_name: None)
+    client = TestClient(app_module.app, headers=KEY_HEADERS)
+    report = {"region_name": "Testpur", "rainfall_mm": 75, "temperature_c": 30, "reported_fever_cases": 120}
+    assert client.post("/predict-outbreak", json=report).status_code == 200
+
+    response = client.get("/history")
+    assert response.status_code == 200
+    assert response.json()["items"][0]["latitude"] is None

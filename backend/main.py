@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hmac
 import io
 import json
 import os
@@ -19,7 +20,7 @@ import httpx
 import socket
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header
 from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
@@ -46,6 +47,8 @@ HISTORY_MAX_PAGE_SIZE = max(1, int(os.getenv("HISTORY_MAX_PAGE_SIZE", "50")))
 CSV_FILENAME_PREFIX = os.getenv("CSV_FILENAME_PREFIX", "alerts-history")
 CSV_FILENAME_TIMEZONE = os.getenv("CSV_FILENAME_TIMEZONE", "UTC")
 CURRENT_SCHEMA_VERSION = 4
+# Shared with the frontend server only. Without it, the admin data below stays closed.
+BACKEND_API_KEY = os.getenv("BACKEND_API_KEY", "").strip()
 ASSISTANT_PROVIDER = os.getenv("ASSISTANT_PROVIDER", "groq")
 ASSISTANT_API_KEY = os.getenv("ASSISTANT_API_KEY")
 ASSISTANT_OPENAI_MODEL = os.getenv("ASSISTANT_OPENAI_MODEL", "gpt-3.5-turbo")
@@ -71,6 +74,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def require_backend_key(x_backend_key: str = Header(default="")) -> None:
+    if not BACKEND_API_KEY:
+        raise HTTPException(status_code=503, detail="BACKEND_API_KEY is not set on the server")
+    if not hmac.compare_digest(x_backend_key.encode(), BACKEND_API_KEY.encode()):
+        raise HTTPException(status_code=401, detail="Not allowed")
 
 
 class OutbreakInput(BaseModel):
@@ -112,7 +122,7 @@ class HistoryQueryParts(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    question: str = Field(..., min_length=1)
+    question: str = Field(..., min_length=1, max_length=500)
 
 
 def _column_exists(connection: sqlite3.Connection, table_name: str, column_name: str) -> bool:
@@ -1038,7 +1048,7 @@ def health_check() -> dict[str, str]:
     return {"message": "Outbreak Radar backend is running"}
 
 
-@app.get("/history")
+@app.get("/history", dependencies=[Depends(require_backend_key)])
 def get_prediction_history(
     request: Request,
     page: int = Query(default=1, ge=1),
@@ -1047,7 +1057,7 @@ def get_prediction_history(
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
     sort: str = Query(default="newest"),
-) -> dict[str, int | str | list[dict[str, int | str | float | bool]]]:
+) -> dict[str, int | str | list[dict[str, int | str | float | bool | None]]]:
     # Capture Origin header for potential debugging (no-op in production)
     _origin = request.headers.get("origin")
 
@@ -1063,7 +1073,7 @@ def get_prediction_history(
     }
 
 
-@app.get("/history/export.csv")
+@app.get("/history/export.csv", dependencies=[Depends(require_backend_key)])
 def export_prediction_history_csv(
     status: str | None = Query(default=None),
     start_date: str | None = Query(default=None),
@@ -1115,12 +1125,12 @@ def export_prediction_history_csv(
     return response
 
 
-@app.get("/assistant/grounded-summary")
+@app.get("/assistant/grounded-summary", dependencies=[Depends(require_backend_key)])
 def grounded_assistant_summary(question: str | None = Query(default=None)) -> dict[str, str | int | float | list[str]]:
     return _build_grounded_assistant_summary(question)
 
 
-@app.get("/assistant/debug")
+@app.get("/assistant/debug", dependencies=[Depends(require_backend_key)])
 def assistant_debug() -> dict:
     """Safe debug endpoint: reports whether an assistant API key is present and whether the
     configured provider host resolves via DNS. This endpoint DOES NOT return the key value.
@@ -1252,7 +1262,7 @@ def _call_groq_chat(messages: list[dict], model: str | None = None) -> dict:
         raise HTTPException(status_code=502, detail=f"Assistant provider request failed: {e}") from e
 
 
-@app.post("/assistant/chat")
+@app.post("/assistant/chat", dependencies=[Depends(require_backend_key)])
 def assistant_chat(req: ChatRequest) -> dict:
     question = req.question.strip() if req and req.question else None
     if not question:
