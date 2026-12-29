@@ -97,16 +97,19 @@ npm run preview
 
 ## Environment Variables
 
-Depending on your backend assistant/provider integration, you may need:
+The admin dashboard needs `BACKEND_API_KEY`, a long random value that is the same on the backend and the frontend. The admin login settings are in `frontend/README.md`.
+
+For the assistant, set these on the backend:
 
 - `ASSISTANT_API_KEY`
-- `ASSISTANT_PROVIDER` (defaults to `openai` in CI when not set)
+- `ASSISTANT_PROVIDER` (defaults to `groq`)
 
 Example (`.env` or shell export style):
 
 ```env
+BACKEND_API_KEY=long_random_value
 ASSISTANT_API_KEY=your_api_key_here
-ASSISTANT_PROVIDER=openai
+ASSISTANT_PROVIDER=groq
 ```
 
 ## CI Workflows
@@ -119,7 +122,6 @@ Runs on push/pull request to `main` and performs:
 
 - Backend dependency install + tests
 - Frontend install + build
-- Optional assistant smoke test (only when `ASSISTANT_API_KEY` secret is configured)
 
 ### 2) `backend-tests.yml` (Path-based backend tests)
 
