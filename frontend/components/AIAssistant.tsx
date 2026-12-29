@@ -25,7 +25,7 @@ const QUICK_PROMPTS = [
   "Is weather auto-fill being used frequently?",
 ];
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+const API_BASE_URL = "/api/backend";
 
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {

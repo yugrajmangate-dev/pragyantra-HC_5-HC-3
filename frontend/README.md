@@ -13,3 +13,4 @@ npm run build
 |---|---|
 | `NEXT_PUBLIC_API_URL` | Backend address. Defaults to `http://127.0.0.1:8000` |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Login for `/admin`. Checked on the server. Without them, nobody can sign in |
+| `BACKEND_API_KEY` | A long random value, the same one as on the backend. The server adds it when it reads the history, so the browser never sees it |
